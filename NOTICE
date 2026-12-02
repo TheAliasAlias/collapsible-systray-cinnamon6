@@ -1,0 +1,27 @@
+Collapsible Systray — Cinnamon 6 patch
+======================================
+
+This repository is a patched derivative of:
+
+  Collapsible Systray
+  https://github.com/Feuerfuchs/Collapsible-Systray-Cinnamon-Applet
+  UUID: collapsible-systray@feuerfuchs.eu
+  Original author: feuerfuchs
+
+The upstream project does not declare a license. No new license is asserted
+over the upstream portions of this repository. The patch is provided so that
+the applet can be used with Cinnamon 6.x.
+
+The file `4.0/XAppStatusIcon.js` is adapted from Cinnamon's
+`xapp-status@cinnamon.org` applet:
+
+  https://github.com/linuxmint/cinnamon
+  Path: applets/xapp-status@cinnamon.org/applet.js
+
+Cinnamon is distributed under the GNU General Public License, version 2 or
+later (GPL-2.0-or-later). The adapted file remains subject to the terms of
+that license.
+
+Translations in `po/` come from the upstream project and its contributors.
+
+No warranty is provided. Use at your own risk.
