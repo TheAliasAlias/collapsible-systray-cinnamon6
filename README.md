@@ -1,7 +1,8 @@
 # Collapsible Systray for Cinnamon 6
 
 A patched build of [Collapsible Systray](https://github.com/Feuerfuchs/Collapsible-Systray-Cinnamon-Applet)
-that works on modern Cinnamon (tested on **Linux Mint 22.3, Cinnamon 6.6.9**).
+that works on modern Cinnamon (tested on **Cinnamon 6.6.9 on X11** and
+**Cinnamon 6.8.7 on Wayland**).
 
 The upstream applet only handled legacy XEmbed tray icons. Cinnamon 6 moved
 normal application tray icons to the StatusNotifier / AppIndicator (SNI)
@@ -23,10 +24,15 @@ handling adapted from Cinnamon's own `xapp-status@cinnamon.org` applet.
 
 ## Compatibility
 
-- Tested on Linux Mint 22.3 with Cinnamon 6.6.9 (X11)
+- Tested with Cinnamon 6.6.9 (X11) and Cinnamon 6.8.7 (Wayland)
 - The applet is multiversion: Cinnamon 6.x uses the patched `4.0` files
 - Older Cinnamon versions use the original `3.2` files
-- Wayland is not tested
+- Cinnamon 6.8 removed `PopupMenu.PopupMenuFactory` and
+  `Main.indicatorManager`; the applet loads without those legacy APIs and
+  guards the XEmbed tray path when the compositor has no `TrayManager`
+  (Wayland)
+- On Wayland, SNI icons are provided by `XApp.StatusIconMonitor` (the same
+  mechanism used by Cinnamon's `xapp-status@cinnamon.org` applet)
 
 ## Installation
 
@@ -76,8 +82,11 @@ instability.
 `4.0/applet.js` creates an `XApp.StatusIconMonitor` and wraps the SNI icon
 actors in the applet's existing collapsed/shown containers. The icon wrapper is
 in `4.0/XAppStatusIcon.js`, adapted from Cinnamon's `xapp-status@cinnamon.org`
-applet. The old `Main.indicatorManager` code path (removed in Cinnamon 6) is no
-longer used.
+applet, including its Cinnamon 6.8 HiDPI/resource-scale handling. The legacy
+`Main.indicatorManager` / `PopupMenu.PopupMenuFactory` path is only used on
+Cinnamon versions that still provide those APIs. Legacy XEmbed dispatcher calls
+are guarded so the applet also loads when Cinnamon runs on Wayland without a
+`TrayManager`.
 
 See [PATCH-NOTES.md](PATCH-NOTES.md) for details.
 

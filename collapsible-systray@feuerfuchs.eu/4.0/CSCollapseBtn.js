@@ -17,7 +17,7 @@ const PANEL_SYMBOLIC_ICON_DEFAULT_HEIGHT = Applet.PANEL_SYMBOLIC_ICON_DEFAULT_HE
 
 // ------------------------------------------------------------------------------------------------------
 
-class CSCollapseBtn {
+var CSCollapseBtn = class CSCollapseBtn {
     constructor(applet) {
         this.State = {
             EXPANDED:    0,
@@ -121,4 +121,4 @@ class CSCollapseBtn {
             this.setIcon(iconName);
         }
     }
-}
+};

@@ -15,11 +15,12 @@
         "4.6",
         "5.0",
         "6.0",
-        "6.6"
+        "6.6",
+        "6.8"
     ],
     "max-instances": 1,
     "description": "A replacement for the abandoned System Tray Collapsible Cinnamon applet (Cinnamon 6 / XApp SNI patched)",
-    "version": "1.23",
+    "version": "1.24",
     "name": "Collapsible Systray",
     "author": "feuerfuchs"
 }

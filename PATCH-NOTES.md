@@ -20,8 +20,27 @@ protocol instead.
   collapsible tray out of the box.
 - Fixed the applet's panel-icon-size handler, which referenced the removed
   `Main.indicatorManager`.
-- Bumped `metadata.json` version to `1.23` and added Cinnamon 5/6 version
+- Bumped `metadata.json` version to `1.24` and added Cinnamon 5/6/6.8 version
   entries.
+
+## Cinnamon 6.8 / Wayland compatibility
+
+Cinnamon 6.8 removed `PopupMenu.PopupMenuFactory` and continued to run the
+shell on Wayland without a legacy `TrayManager`. The following changes keep the
+applet loading and working there:
+
+- Construct the legacy `IndicatorMenuFactory` only when
+  `PopupMenu.PopupMenuFactory` exists.
+- Guard `Main.statusIconDispatcher` calls with its `_traymanager` check and
+  skip legacy XEmbed icon registration when it is absent (Wayland).
+- Guard `Main.indicatorManager` accesses in the fallback code.
+- Port the current `xapp-status@cinnamon.org` icon wrapper fixes into
+  `4.0/XAppStatusIcon.js` (resource-scale changes, file/GFileIcon handling,
+  label/tooltip safety, and focus handling on click).
+- Export local module classes with `var` and avoid removing actors that are
+  not parented, removing GJS/Clutter startup warnings.
+- Verified on Cinnamon 6.8.7 (Wayland): SNI icons are listed, the collapse
+  arrow toggles the tray, and the applet reloads cleanly.
 
 ## Important
 

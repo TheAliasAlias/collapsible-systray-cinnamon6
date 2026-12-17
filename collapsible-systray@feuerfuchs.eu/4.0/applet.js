@@ -54,7 +54,9 @@ class CollapsibleSystrayApplet extends CinnamonSystray.CinnamonSystrayApplet {
         };
 
         this.actor.add_style_class_name("ff-collapsible-systray");
-        this.actor.remove_actor(this.manager_container);
+        if (this.manager_container.get_parent() === this.actor) {
+            this.actor.remove_actor(this.manager_container);
+        }
 
         this.icon_size = this.getPanelIconSize(St.IconType.FULLCOLOR);
 
@@ -226,7 +228,9 @@ class CollapsibleSystrayApplet extends CinnamonSystray.CinnamonSystrayApplet {
      * Change applet state to accommodate the current animation support state.
      */
     _refreshHiddenIconsContainerState() {
-        this.mainLayout.remove_actor(this.hiddenIconsContainer);
+        if (this.hiddenIconsContainer.get_parent() === this.mainLayout) {
+            this.mainLayout.remove_actor(this.hiddenIconsContainer);
+        }
 
         if (this.animationSupport || !this._iconsAreHidden) {
             this.mainLayout.add_actor(this.hiddenIconsContainer);
@@ -526,7 +530,7 @@ class CollapsibleSystrayApplet extends CinnamonSystray.CinnamonSystrayApplet {
             this._refreshHiddenIconsContainerState();
             this._refreshCollapseBtnState();
 
-            if (animate) {
+            if (animate && Main.statusIconDispatcher && Main.statusIconDispatcher._traymanager) {
                 Main.statusIconDispatcher.redisplay();
             }
         }
@@ -645,7 +649,7 @@ class CollapsibleSystrayApplet extends CinnamonSystray.CinnamonSystrayApplet {
     _onAnimationSupportUpdated(value) {
         this._refreshHiddenIconsContainerState();
 
-        if (value) {
+        if (value && Main.statusIconDispatcher && Main.statusIconDispatcher._traymanager) {
             Main.statusIconDispatcher.redisplay();
         }
     }
@@ -1124,7 +1128,9 @@ class CollapsibleSystrayApplet extends CinnamonSystray.CinnamonSystrayApplet {
         global.log("[" + uuid + "] Event: on_panel_icon_size_changed");
 
         this.icon_size = size;
-        Main.statusIconDispatcher.redisplay();
+        if (Main.statusIconDispatcher && Main.statusIconDispatcher._traymanager) {
+            Main.statusIconDispatcher.redisplay();
+        }
 
         for (let key in this._xappIcons) {
             this._xappIcons[key].statusIcon.refresh();

@@ -7,6 +7,7 @@
  */
 
 const Cinnamon  = imports.gi.Cinnamon;
+const Gio       = imports.gi.Gio;
 const Lang      = imports.lang;
 const St        = imports.gi.St;
 const Clutter   = imports.gi.Clutter;
@@ -21,6 +22,8 @@ var XAppStatusIcon = class XAppStatusIcon {
         this.proxy = proxy;
 
         this.iconName = null;
+        this.icon_loader_handle = null;
+        this._imageResourceScale = null;
 
         this.actor = new St.BoxLayout({
             style_class: "applet-box",
@@ -50,6 +53,7 @@ var XAppStatusIcon = class XAppStatusIcon {
         this.actor.connect('button-release-event', Lang.bind(this, this.onButtonReleaseEvent));
         this.actor.connect('scroll-event', (...args) => this.onScrollEvent(...args));
         this.actor.connect('enter-event', Lang.bind(this, this.onEnterEvent));
+        this.actor.connect('resource-scale-changed', () => this._onResourceScaleChanged());
 
         this._proxy_prop_change_id = this.proxy.connect('g-properties-changed', Lang.bind(this, this.on_properties_changed));
 
@@ -129,35 +133,60 @@ var XAppStatusIcon = class XAppStatusIcon {
 
             // Assume symbolic icons would always be square/suitable for an StIcon.
             if (iconName.includes("/") && type != St.IconType.SYMBOLIC) {
+                this._imageResourceScale = this.actor.get_resource_scale();
+                const scaledIconSize = this.iconSize * global.ui_scale * this._imageResourceScale;
                 this.icon_loader_handle = St.TextureCache.get_default().load_image_from_file_async(
                     iconName,
                     /* If top/bottom panel, allow the image to expand horizontally,
                      * otherwise, restrict it to a square (but keep aspect ratio.) */
-                    this.actor.vertical ? this.iconSize : -1,
-                    this.iconSize,
+                    this.actor.vertical ? scaledIconSize : -1,
+                    scaledIconSize,
                     (...args) => this._onImageLoaded(...args)
                 );
 
                 return;
             }
             else {
-                icon = new St.Icon({ "icon-type": type, "icon-size": this.iconSize, "icon-name": iconName });
+                // Invalidate any in-flight image load
+                this.icon_loader_handle = null;
+                this._imageResourceScale = null;
+
+                if (iconName.includes("/")) {
+                    // A symbolic file outside any theme (e.g. from an SNI IconThemePath). A GFileIcon
+                    // still goes through the symbolic recoloring path, a bare path as icon-name does not.
+                    const gicon = new Gio.FileIcon({ file: Gio.File.new_for_path(iconName) });
+                    icon = new St.Icon({ "icon-type": type, "icon-size": this.iconSize, "gicon": gicon });
+                } else {
+                    icon = new St.Icon({ "icon-type": type, "icon-size": this.iconSize, "icon-name": iconName });
+                }
                 this.icon_holder.show();
                 this.icon_holder.child = icon;
             }
         }
         else {
             this.iconName = null;
+            this.icon_loader_handle = null;
+            this._imageResourceScale = null;
             this.icon_holder.hide();
         }
     }
 
+    _onResourceScaleChanged() {
+        if (this._imageResourceScale !== null &&
+            this.actor.get_resource_scale() !== this._imageResourceScale) {
+            this.setIconName(this.iconName);
+        }
+    }
+
     _onImageLoaded(cache, handle, actor, data=null) {
+        /* The icon changed again (or this icon was destroyed) while the
+         * image was loading - discard the result. */
         if (handle !== this.icon_loader_handle) {
-            global.logError(`collapsible-systray: Icon or image seems out of sync (${this.name})`);
             return;
         }
 
+        this.icon_loader_handle = null;
+        actor.set_size(actor.width / this._imageResourceScale, actor.height / this._imageResourceScale);
         this.icon_holder.child = actor;
         this.icon_holder.show();
     }
@@ -186,7 +215,7 @@ var XAppStatusIcon = class XAppStatusIcon {
         }
 
         this.show_label = (this.applet.orientation == St.Side.TOP || this.applet.orientation == St.Side.BOTTOM) &&
-                          this.proxy.label.length > 0;
+                          (label != null && label.length > 0);
 
         this.label.visible = this.show_label;
     }
@@ -251,6 +280,12 @@ var XAppStatusIcon = class XAppStatusIcon {
 
         let [x, y, o] = this.getEventPositionInfo(actor);
 
+        // Whatever this click triggers lives in another process, so nothing on
+        // the stage takes key focus for it. Drop focus ourselves, as any other
+        // focus change would, so an open Cinnamon menu closes before the click is
+        // forwarded.
+        global.stage.set_key_focus(null);
+
         this.proxy.call_button_press(x, y, event.get_button(), event.get_time(), o, null, null);
 
         return Clutter.EVENT_STOP;
@@ -296,6 +331,7 @@ var XAppStatusIcon = class XAppStatusIcon {
             this.proxy.disconnect(this._proxy_prop_change_id);
             this._proxy_prop_change_id = 0;
         }
+        this.icon_loader_handle = null;
         this._tooltip.destroy();
     }
 };

@@ -11,31 +11,36 @@ const {findIndex} = imports.misc.util;
 
 const NO_RESIZE_ROLES = ['shutter', 'filezilla'];
 
-// Override the factory and create an AppletPopupMenu instead of a PopupMenu
-class IndicatorMenuFactory extends PopupMenu.PopupMenuFactory {
-    constructor() {
-        super();
-    }
+// Override the factory and create an AppletPopupMenu instead of a PopupMenu.
+// Cinnamon 6.8 removed PopupMenu.PopupMenuFactory and Main.indicatorManager;
+// keep the legacy AppIndicator path only on versions that still provide it.
+let IndicatorMenuFactory = null;
+if (PopupMenu.PopupMenuFactory) {
+    IndicatorMenuFactory = class extends PopupMenu.PopupMenuFactory {
+        constructor() {
+            super();
+        }
 
-    _createShellItem(factoryItem, launcher, orientation) {
-        // Decide whether it's a submenu or not
-        let shellItem = null;
-        let item_type = factoryItem.getFactoryType();
-        if (item_type == PopupMenu.FactoryClassTypes.RootMenuClass)
-            shellItem = new Applet.AppletPopupMenu(launcher, orientation);
-        if (item_type == PopupMenu.FactoryClassTypes.SubMenuMenuItemClass)
-            shellItem = new PopupMenu.PopupSubMenuMenuItem("FIXME");
-        else if (item_type == PopupMenu.FactoryClassTypes.MenuSectionMenuItemClass)
-            shellItem = new PopupMenu.PopupMenuSection();
-        else if (item_type == PopupMenu.FactoryClassTypes.SeparatorMenuItemClass)
-            shellItem = new PopupMenu.PopupSeparatorMenuItem('');
-        else if (item_type == PopupMenu.FactoryClassTypes.MenuItemClass)
-            shellItem = new PopupMenu.PopupIndicatorMenuItem("FIXME");
-        return shellItem;
-    }
+        _createShellItem(factoryItem, launcher, orientation) {
+            // Decide whether it's a submenu or not
+            let shellItem = null;
+            let item_type = factoryItem.getFactoryType();
+            if (item_type == PopupMenu.FactoryClassTypes.RootMenuClass)
+                shellItem = new Applet.AppletPopupMenu(launcher, orientation);
+            if (item_type == PopupMenu.FactoryClassTypes.SubMenuMenuItemClass)
+                shellItem = new PopupMenu.PopupSubMenuMenuItem("FIXME");
+            else if (item_type == PopupMenu.FactoryClassTypes.MenuSectionMenuItemClass)
+                shellItem = new PopupMenu.PopupMenuSection();
+            else if (item_type == PopupMenu.FactoryClassTypes.SeparatorMenuItemClass)
+                shellItem = new PopupMenu.PopupSeparatorMenuItem('');
+            else if (item_type == PopupMenu.FactoryClassTypes.MenuItemClass)
+                shellItem = new PopupMenu.PopupIndicatorMenuItem("FIXME");
+            return shellItem;
+        }
+    };
 }
 
-class CinnamonSystrayApplet extends Applet.Applet {
+var CinnamonSystrayApplet = class CinnamonSystrayApplet extends Applet.Applet {
     constructor(orientation, panel_height, instance_id) {
         super(orientation, panel_height, instance_id);
 
@@ -64,7 +69,7 @@ class CinnamonSystrayApplet extends Applet.Applet {
         this.manager_container.show();
 
         this._shellIndicators = [];
-        this.menuFactory = new IndicatorMenuFactory();
+        this.menuFactory = IndicatorMenuFactory ? new IndicatorMenuFactory() : null;
         this.menuManager = new PopupMenu.PopupMenuManager(this);
         this._signalAdded = 0;
         this._signalRemoved = 0;
@@ -138,7 +143,7 @@ class CinnamonSystrayApplet extends Applet.Applet {
             appIndicator.createMenuClientAsync(Lang.bind(this, function(client) {
                 if (client != null) {
                     let newMenu = client.getShellMenu();
-                    if (!newMenu) {
+                    if (!newMenu && this.menuFactory) {
                         newMenu = this.menuFactory.buildShellMenu(client, indicatorActor, this.orientation);
                         this.menuManager.addMenu(newMenu);
                     }
@@ -180,9 +185,9 @@ class CinnamonSystrayApplet extends Applet.Applet {
 
     on_orientation_changed(neworientation) {
         if (neworientation == St.Side.TOP || neworientation == St.Side.BOTTOM) {
-            this.manager.set_vertical(false);
+            this.manager.orientation = Clutter.Orientation.HORIZONTAL;
         } else {
-            this.manager.set_vertical(true);
+            this.manager.orientation = Clutter.Orientation.VERTICAL;
         }
     }
 
@@ -196,30 +201,44 @@ class CinnamonSystrayApplet extends Applet.Applet {
     }
 
     on_applet_added_to_panel() {
-        if (!global.trayReloading) {
-            Main.statusIconDispatcher.start(this.actor.get_parent().get_parent());
+        const dispatcher = Main.statusIconDispatcher;
+
+        // On Wayland (or newer Cinnamon without a TrayManager) the legacy
+        // XEmbed dispatcher has no _traymanager; SNI icons are handled by the
+        // XApp.StatusIconMonitor path in the subclass instead.
+        if (dispatcher && dispatcher._traymanager) {
+            if (!global.trayReloading) {
+                dispatcher.start(this.actor.get_parent().get_parent());
+            }
+
+            this._signalManager.connect(dispatcher, 'status-icon-added', this._onTrayIconAdded, this);
+            this._signalManager.connect(dispatcher, 'status-icon-removed', this._onTrayIconRemoved, this);
+            this._signalManager.connect(dispatcher, 'before-redisplay', this._onBeforeRedisplay, this);
+            this._signalManager.connect(Main.systrayManager, "changed", dispatcher.redisplay, dispatcher);
         }
 
-        this._signalManager.connect(Main.statusIconDispatcher, 'status-icon-added', this._onTrayIconAdded, this);
-        this._signalManager.connect(Main.statusIconDispatcher, 'status-icon-removed', this._onTrayIconRemoved, this);
-        this._signalManager.connect(Main.statusIconDispatcher, 'before-redisplay', this._onBeforeRedisplay, this);
-        this._signalManager.connect(Main.systrayManager, "changed", Main.statusIconDispatcher.redisplay, Main.statusIconDispatcher);
         this._addIndicatorSupport();
 
         if (global.trayReloading) {
             global.trayReloading = false;
-            Main.statusIconDispatcher.redisplay();
+            if (dispatcher && dispatcher._traymanager) {
+                dispatcher.redisplay();
+            }
         }
     }
 
     on_panel_icon_size_changed(size) {
         this.icon_size = size * global.ui_scale;
-        Main.statusIconDispatcher.redisplay();
+        if (Main.statusIconDispatcher && Main.statusIconDispatcher._traymanager) {
+            Main.statusIconDispatcher.redisplay();
+        }
 
-        for (let i = 0; i < this._shellIndicators.length; i++) {
-            let indicator = Main.indicatorManager.getIndicatorById(this._shellIndicators[i].id);
-            if (indicator) {
-                this._shellIndicators[i].instance.setSize(this.icon_size);
+        if (Main.indicatorManager) {
+            for (let i = 0; i < this._shellIndicators.length; i++) {
+                let indicator = Main.indicatorManager.getIndicatorById(this._shellIndicators[i].id);
+                if (indicator) {
+                    this._shellIndicators[i].instance.setSize(this.icon_size);
+                }
             }
         }
     }
@@ -294,7 +313,7 @@ class CinnamonSystrayApplet extends Applet.Applet {
             //Note: dropbox doesn't scale, even though we resize it...
         }
     }
-}
+};
 
 function main(metadata, orientation, panel_height, instance_id) {
     return new CinnamonSystrayApplet(orientation, panel_height, instance_id);
